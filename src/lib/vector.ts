@@ -6,7 +6,7 @@
  * - Self-contained Semantic Vector Embedding Generator (384-dim, L2 Normalized)
  */
 
-export const EMBEDDING_DIM = 384;
+export const EMBEDDING_DIM = 768;
 
 /** Compute Cosine Similarity between two unit-normalized or arbitrary vectors. [-1.0 ~ 1.0] */
 export function cosineSimilarity(a: number[], b: number[]): number {

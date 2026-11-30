@@ -1,4 +1,5 @@
 import { adminClient, isAuthorized, publicClient } from "@/lib/supabase";
+import { buildPostEmbeddingText, generateGoogleEmbedding, toPgVectorString } from "@/lib/embedding";
 import { slugify } from "@/lib/utils";
 
 export async function GET() {
@@ -41,7 +42,8 @@ export async function POST(req: Request) {
       updated_at: new Date().toISOString(),
     };
 
-    const { data, error } = await adminClient()
+    const db = adminClient();
+    const { data, error } = await db
       .from("posts")
       .upsert(newPost, { onConflict: "slug" })
       .select()
@@ -49,6 +51,44 @@ export async function POST(req: Request) {
 
     if (error) {
       return Response.json({ error: error.message }, { status: 500 });
+    }
+
+    // Generate & store unified 768-dim Google embeddings for the post and its rebuilt chunks
+    if (process.env.GEMINI_API_KEY && data) {
+      try {
+        const postVec = await generateGoogleEmbedding(
+          buildPostEmbeddingText({
+            title: data.title,
+            summary: data.summary,
+            category: data.category,
+            tags: data.tags,
+            content: data.content,
+          }),
+          "RETRIEVAL_DOCUMENT"
+        );
+        await db
+          .from("posts")
+          .update({ embedding: toPgVectorString(postVec) })
+          .eq("id", data.id);
+
+        const { data: chunks } = await db
+          .from("post_chunks")
+          .select("id, heading, content")
+          .eq("post_id", data.id);
+
+        if (chunks && chunks.length > 0) {
+          for (const chunk of chunks) {
+            const chunkText = `${data.title}\n${chunk.heading ?? ""}\n${chunk.content}`;
+            const chunkVec = await generateGoogleEmbedding(chunkText, "RETRIEVAL_DOCUMENT");
+            await db
+              .from("post_chunks")
+              .update({ embedding: toPgVectorString(chunkVec) })
+              .eq("id", chunk.id);
+          }
+        }
+      } catch (embErr) {
+        console.warn("Post saved, but embedding sync failed:", embErr);
+      }
     }
 
     return Response.json({ post: data, success: true });

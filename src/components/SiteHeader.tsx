@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { PenLine, Search } from "lucide-react";
 import { profile } from "@/data/profile";
 import { cn } from "@/lib/utils";
-import { openChat } from "@/components/ChatWidget";
+import { openSearch } from "@/components/SearchModal";
 
 const links = [
   { href: "/", label: "소개" },
@@ -60,7 +60,7 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => openChat()}
+            onClick={() => openSearch()}
             className="flex items-center gap-1.5 rounded-md border border-[#DFE1E6] bg-[#FAFBFC] px-2.5 py-1 text-xs text-[#5E6C84] transition-colors hover:border-[#B3D4FF] hover:text-[#0052CC] hover:bg-white"
           >
             <Search className="h-3.5 w-3.5" />

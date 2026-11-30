@@ -4,7 +4,7 @@ import "katex/dist/katex.min.css";
 import "./globals.css";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
-import { ChatWidget } from "@/components/ChatWidget";
+import { SearchModal } from "@/components/SearchModal";
 import { profile } from "@/data/profile";
 
 export const metadata: Metadata = {
@@ -25,7 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <SiteHeader />
         <main className="flex-1">{children}</main>
         <SiteFooter />
-        <ChatWidget />
+        <SearchModal />
       </body>
     </html>
   );
