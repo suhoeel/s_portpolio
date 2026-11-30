@@ -232,7 +232,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     nodeMapRef.current = m;
   }, [initialNodes]);
 
-  // Interaction refs
+  // Interaction refs (single-pointer drag/pan + multi-touch pinch-to-zoom)
   const dragRef = useRef<{
     type: "node" | "pan" | null;
     nodeId?: string;
@@ -240,6 +240,10 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     startY: number;
     moved: boolean;
   }>({ type: null, startX: 0, startY: 0, moved: false });
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ dist: number; midX: number; midY: number } | null>(null);
+  const wasPinchingRef = useRef(false);
 
   const screenToWorld = useCallback((sx: number, sy: number) => {
     const canvas = canvasRef.current;
@@ -258,7 +262,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     const list = nodesRef.current;
     for (let i = list.length - 1; i >= 0; i--) {
       const node = list[i];
-      const hitRadius = node.radius + 8 / Math.max(cameraRef.current.scale, 0.5);
+      const hitRadius = node.radius + 14 / Math.max(cameraRef.current.scale, 0.5);
       const dx = wx - node.x;
       const dy = wy - node.y;
       if (dx * dx + dy * dy <= hitRadius * hitRadius) {
@@ -555,31 +559,47 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     return () => cancelAnimationFrame(rafId);
   }, [edges, neighborMap, resetCamera]);
 
-  // Pointer & Wheel Handlers
+  // Pointer & Wheel Handlers (supports mobile pinch-to-zoom + touch drag)
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    const { x: wx, y: wy } = screenToWorld(sx, sy);
-    const hit = findNodeAt(wx, wy);
 
     e.currentTarget.setPointerCapture(e.pointerId);
+    activePointersRef.current.set(e.pointerId, { x: sx, y: sy });
 
-    if (hit) {
-      dragRef.current = {
-        type: "node",
-        nodeId: hit.id,
-        startX: sx,
-        startY: sy,
-        moved: false,
-      };
-    } else {
-      dragRef.current = {
-        type: "pan",
-        startX: e.clientX - cameraRef.current.x,
-        startY: e.clientY - cameraRef.current.y,
-        moved: false,
-      };
+    if (activePointersRef.current.size === 2) {
+      const pts = [...activePointersRef.current.values()];
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2 - rect.width / 2;
+      const midY = (pts[0].y + pts[1].y) / 2 - rect.height / 2;
+      pinchRef.current = { dist, midX, midY };
+      wasPinchingRef.current = true;
+      dragRef.current = { type: null, startX: 0, startY: 0, moved: true };
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      wasPinchingRef.current = false;
+      const { x: wx, y: wy } = screenToWorld(sx, sy);
+      const hit = findNodeAt(wx, wy);
+
+      if (hit) {
+        dragRef.current = {
+          type: "node",
+          nodeId: hit.id,
+          startX: sx,
+          startY: sy,
+          moved: false,
+        };
+      } else {
+        dragRef.current = {
+          type: "pan",
+          startX: e.clientX - cameraRef.current.x,
+          startY: e.clientY - cameraRef.current.y,
+          moved: false,
+        };
+      }
     }
   };
 
@@ -588,9 +608,33 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
 
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: sx, y: sy });
+    }
+
+    // Two-finger pinch-to-zoom + pan
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const pts = [...activePointersRef.current.values()];
+      const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const newMidX = (pts[0].x + pts[1].x) / 2 - rect.width / 2;
+      const newMidY = (pts[0].y + pts[1].y) / 2 - rect.height / 2;
+
+      const cam = cameraRef.current;
+      const ratio = newDist / pinchRef.current.dist;
+      const nextScale = Math.min(2.4, Math.max(0.35, cam.scale * ratio));
+      const scaleRatio = nextScale / cam.scale;
+
+      cam.x = newMidX - (pinchRef.current.midX - cam.x) * scaleRatio;
+      cam.y = newMidY - (pinchRef.current.midY - cam.y) * scaleRatio;
+      cam.scale = nextScale;
+
+      pinchRef.current = { dist: newDist, midX: newMidX, midY: newMidY };
+      return;
+    }
+
     if (dragRef.current.type === "node" && dragRef.current.nodeId) {
       const distMoved = Math.hypot(sx - dragRef.current.startX, sy - dragRef.current.startY);
-      if (distMoved > 3) dragRef.current.moved = true;
+      if (distMoved > 4) dragRef.current.moved = true;
       const { x: wx, y: wy } = screenToWorld(sx, sy);
       const node = nodeMapRef.current.get(dragRef.current.nodeId);
       if (node) {
@@ -619,8 +663,27 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+
+    // If one finger remains after pinching, switch smoothly to pan without jumping
+    if (activePointersRef.current.size === 1) {
+      const remaining = [...activePointersRef.current.values()][0];
+      const rect = e.currentTarget.getBoundingClientRect();
+      dragRef.current = {
+        type: "pan",
+        startX: rect.left + remaining.x - cameraRef.current.x,
+        startY: rect.top + remaining.y - cameraRef.current.y,
+        moved: true,
+      };
+      return;
+    }
+
     const drag = dragRef.current;
-    if (!drag.moved) {
+    if (!drag.moved && !wasPinchingRef.current) {
       const rect = e.currentTarget.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
@@ -633,6 +696,9 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       }
     }
     dragRef.current = { type: null, startX: 0, startY: 0, moved: false };
+    if (activePointersRef.current.size === 0) {
+      wasPinchingRef.current = false;
+    }
   };
 
   const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -671,6 +737,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
         onWheel={handleWheel}
         className="h-full w-full touch-none"
