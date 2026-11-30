@@ -6,7 +6,6 @@ import { getPost, getPosts } from "@/lib/supabase";
 import { formatDate, extractToc } from "@/lib/utils";
 import { Markdown } from "@/components/Markdown";
 import { TableOfContents } from "@/components/TableOfContents";
-import { AskAiButton } from "@/components/AskAiButton";
 import { profile } from "@/data/profile";
 
 export const dynamic = "force-dynamic";
