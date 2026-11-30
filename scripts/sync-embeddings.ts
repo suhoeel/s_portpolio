@@ -35,21 +35,25 @@ const key =
 
 const supabase = createClient(url, key, { auth: { persistSession: false } });
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const forceAll = process.argv.includes("--force");
+
 async function main() {
   console.log(`🚀 Starting Google Embedding (${EMBEDDING_DIM}-dim) synchronization...`);
 
   const { data: posts, error: postErr } = await supabase
     .from("posts")
-    .select("id, slug, title, summary, content, category, tags");
+    .select("id, slug, title, summary, content, category, tags, embedding");
 
   if (postErr || !posts) {
     console.error("Failed to load posts:", postErr);
     return;
   }
 
-  console.log(`Loaded ${posts.length} posts. Generating Google embeddings...`);
+  const targetPosts = forceAll ? posts : posts.filter((p) => !p.embedding);
+  console.log(`Loaded ${posts.length} posts (${targetPosts.length} need embedding).`);
 
-  for (const post of posts) {
+  for (const post of targetPosts) {
     const embedding = await generateGoogleEmbedding(
       buildPostEmbeddingText(post),
       "RETRIEVAL_DOCUMENT"
@@ -65,20 +69,23 @@ async function main() {
     } else {
       console.log(`✓ Updated post [${post.slug}] (${embedding.length} dims)`);
     }
+    await sleep(400);
   }
 
   const { data: chunks, error: chunkErr } = await supabase
     .from("post_chunks")
-    .select("id, post_id, heading, content");
+    .select("id, post_id, heading, content, embedding");
 
   if (chunkErr || !chunks) {
     console.error("Failed to load chunks:", chunkErr);
     return;
   }
 
-  console.log(`Loaded ${chunks.length} chunks. Generating Google embeddings...`);
+  const targetChunks = forceAll ? chunks : chunks.filter((c) => !c.embedding);
+  console.log(`Loaded ${chunks.length} chunks (${targetChunks.length} need embedding).`);
 
-  for (const chunk of chunks) {
+  for (let i = 0; i < targetChunks.length; i++) {
+    const chunk = targetChunks[i];
     const parent = posts.find((p) => p.id === chunk.post_id);
     const chunkText = parent
       ? `${parent.title}\n${chunk.heading ?? ""}\n${chunk.content}`
@@ -92,7 +99,10 @@ async function main() {
 
     if (updErr) {
       console.error(`Failed to update chunk ${chunk.id}:`, updErr.message);
+    } else if ((i + 1) % 10 === 0 || i + 1 === targetChunks.length) {
+      console.log(`✓ Updated chunks ${i + 1}/${targetChunks.length}`);
     }
+    await sleep(400);
   }
 
   console.log("🎉 All embeddings successfully synchronized with Supabase pgvector (768-dim)!");

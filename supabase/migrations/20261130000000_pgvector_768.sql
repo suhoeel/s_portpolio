@@ -6,11 +6,17 @@
 --   - Add search_posts_by_embedding() for pgvector-backed Knowledge Graph search
 -- =============================================================================
 
--- 1. posts: add 768-dim embedding column + HNSW cosine index
+-- 1. posts: ensure 768-dim embedding column + HNSW cosine index
 alter table public.posts
   add column if not exists embedding extensions.vector(768);
 
-create index if not exists posts_embedding_idx
+drop index if exists public.posts_embedding_idx;
+
+alter table public.posts
+  alter column embedding type extensions.vector(768)
+  using null;
+
+create index posts_embedding_idx
   on public.posts using hnsw (embedding extensions.vector_cosine_ops);
 
 -- 2. post_chunks: recreate HNSW index on 768-dim vector column

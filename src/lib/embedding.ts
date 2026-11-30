@@ -26,35 +26,46 @@ export async function generateGoogleEmbedding(
     return new Array(EMBEDDING_DIM).fill(0);
   }
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: `models/${model}`,
-        content: { parts: [{ text: cleaned }] },
-        taskType,
-        outputDimensionality: EMBEDDING_DIM,
-      }),
-    }
-  );
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Gemini Embedding API failed (${res.status}): ${errText}`);
-  }
-
-  const json = (await res.json()) as { embedding?: { values?: number[] } };
-  const values = json?.embedding?.values;
-  if (!Array.isArray(values) || values.length !== EMBEDDING_DIM) {
-    throw new Error(
-      `Unexpected embedding dimension: expected ${EMBEDDING_DIM}, got ${values?.length ?? 0}`
+  const maxAttempts = 5;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:embedContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: `models/${model}`,
+          content: { parts: [{ text: cleaned }] },
+          taskType,
+          outputDimensionality: EMBEDDING_DIM,
+        }),
+      }
     );
+
+    if (res.status === 429 && attempt < maxAttempts) {
+      const waitMs = attempt * 4000;
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Gemini Embedding API failed (${res.status}): ${errText}`);
+    }
+
+    const json = (await res.json()) as { embedding?: { values?: number[] } };
+    const values = json?.embedding?.values;
+    if (!Array.isArray(values) || values.length !== EMBEDDING_DIM) {
+      throw new Error(
+        `Unexpected embedding dimension: expected ${EMBEDDING_DIM}, got ${values?.length ?? 0}`
+      );
+    }
+
+    // Normalize so truncated MRL (768-dim) vectors are unit-length for cosine & L2 metrics
+    return normalizeVector(values);
   }
 
-  // Normalize so truncated MRL (768-dim) vectors are unit-length for cosine & L2 metrics
-  return normalizeVector(values);
+  throw new Error("Gemini Embedding API failed after retries (429)");
 }
 
 /** Format a blog post consistently for document-level embedding generation. */
