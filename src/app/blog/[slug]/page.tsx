@@ -44,7 +44,7 @@ export default async function BlogPostPage({ params }: PostPageProps) {
       {/* Top Nav Back */}
       <div className="mb-8">
         <Link
-          href="/"
+          href="/blog"
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#8b95a1] hover:text-[#191f28] transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />

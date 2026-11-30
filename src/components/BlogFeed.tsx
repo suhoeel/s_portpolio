@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Calendar, Tag } from "lucide-react";
+import { Calendar } from "lucide-react";
 import type { Post } from "@/types";
 import { formatDate } from "@/lib/utils";
 
@@ -26,10 +26,99 @@ function getCategoryStyle(category: string) {
   return CATEGORY_STYLES[category] || CATEGORY_STYLES.default;
 }
 
+const STORAGE_KEY = "blog_feed_state";
+
+interface SavedFeedState {
+  category?: string;
+  tag?: string | null;
+  scrollY?: number;
+  restore?: boolean;
+}
+
 export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps) {
   const defaultCategory = categories[0] ?? "AI";
   const [selectedCategory, setSelectedCategory] = useState(defaultCategory);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const pendingScrollY = useRef<number | null>(null);
+  const initialized = useRef(false);
+
+  // Restore saved category, tag, and scroll position when returning from a post
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw) as SavedFeedState;
+        if (saved.restore) {
+          if (saved.category && categories.includes(saved.category)) {
+            setSelectedCategory(saved.category);
+          }
+          if (saved.tag !== undefined) {
+            setSelectedTag(saved.tag);
+          }
+          if (typeof saved.scrollY === "number" && saved.scrollY > 0) {
+            pendingScrollY.current = saved.scrollY;
+          }
+          sessionStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ ...saved, restore: false })
+          );
+          initialized.current = true;
+          return;
+        }
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const urlCat = params.get("category");
+      const urlTag = params.get("tag");
+      if (urlCat && categories.includes(urlCat)) {
+        setSelectedCategory(urlCat);
+      }
+      if (urlTag) {
+        setSelectedTag(urlTag);
+      }
+    } catch {
+      // Ignore storage errors
+    } finally {
+      initialized.current = true;
+    }
+  }, [categories]);
+
+  // Keep URL query params synced without triggering server re-render
+  useEffect(() => {
+    if (!initialized.current) return;
+    const params = new URLSearchParams();
+    if (selectedCategory) params.set("category", selectedCategory);
+    if (selectedTag) params.set("tag", selectedTag);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [selectedCategory, selectedTag]);
+
+  // Apply restored scroll position after filtered posts render
+  useEffect(() => {
+    if (pendingScrollY.current === null) return;
+    const targetY = pendingScrollY.current;
+    pendingScrollY.current = null;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: "instant" });
+    });
+  }, [selectedCategory, selectedTag]);
+
+  const saveFeedState = () => {
+    try {
+      sessionStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          category: selectedCategory,
+          tag: selectedTag,
+          scrollY: window.scrollY,
+          restore: true,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
 
   const filteredPosts = initialPosts.filter((post) => {
     const matchesCategory = post.category === selectedCategory;
@@ -61,36 +150,6 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
           ))}
         </div>
       </div>
-
-      {/* Tag Filter Pills */}
-      {tagCounts.length > 0 && (
-        <div className="mb-6 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-bold text-[#6B778C] mr-1 flex items-center gap-1">
-            <Tag className="h-3 w-3" /> 태그:
-          </span>
-          {tagCounts.slice(0, 10).map(([tag, count]) => (
-            <button
-              key={tag}
-              onClick={() => setSelectedTag(selectedTag === tag ? null : tag)}
-              className={`rounded px-2 py-0.5 text-xs font-medium transition-colors ${
-                selectedTag === tag
-                  ? "bg-[#0052CC] text-white"
-                  : "bg-[#FAFBFC] text-[#5E6C84] border border-[#EBECF0] hover:border-[#DFE1E6]"
-              }`}
-            >
-              #{tag} <span className="opacity-70 text-[10px] ml-0.5">{count}</span>
-            </button>
-          ))}
-          {selectedTag && (
-            <button
-              onClick={() => setSelectedTag(null)}
-              className="text-xs text-[#0052CC] font-semibold hover:underline ml-1"
-            >
-              초기화
-            </button>
-          )}
-        </div>
-      )}
 
       {/* Post List Feed: Document & Material Clean Style */}
       {filteredPosts.length === 0 ? (
@@ -133,7 +192,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
                       </span>
                     </div>
 
-                    <Link href={`/blog/${post.slug}`} className="block mt-2">
+                    <Link href={`/blog/${post.slug}`} onClick={saveFeedState} className="block mt-2">
                       <h2 className="text-lg font-bold tracking-tight text-[#172B4D] group-hover:text-[#0052CC] transition-colors sm:text-xl leading-snug">
                         {post.title}
                       </h2>
@@ -147,11 +206,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
                       {post.tags.map((tag) => (
                         <span
                           key={tag}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setSelectedTag(tag);
-                          }}
-                          className="cursor-pointer rounded bg-[#FAFBFC] border border-[#EBECF0] px-2 py-0.5 text-[11px] font-medium text-[#5E6C84] hover:border-[#DFE1E6] hover:text-[#172B4D] transition-colors"
+                          className="rounded bg-[#FAFBFC] border border-[#EBECF0] px-2 py-0.5 text-[11px] font-medium text-[#5E6C84]"
                         >
                           #{tag}
                         </span>
@@ -163,6 +218,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
                   {post.cover_image && (
                     <Link
                       href={`/blog/${post.slug}`}
+                      onClick={saveFeedState}
                       className="relative block h-40 w-full sm:h-32 sm:w-48 shrink-0 overflow-hidden rounded-lg border border-[#EBECF0] bg-[#FAFBFC] transition-transform duration-200 group-hover:border-[#B3D4FF]"
                     >
                       <Image
