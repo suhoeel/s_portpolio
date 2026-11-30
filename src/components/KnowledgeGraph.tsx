@@ -27,29 +27,29 @@ interface ParsedPostVector {
 }
 
 const NOTION_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  "Search & RAG": {
+  AI: {
     bg: "#E0EFFF",
     text: "#0052CC",
     border: "#B3D4FF",
     dot: "#0052CC",
   },
-  "Information Retrieval": {
+  "Spring Boot": {
     bg: "#E3FCEF",
     text: "#00875A",
     border: "#ABF5D1",
     dot: "#00875A",
   },
-  "Ranking Algorithm": {
-    bg: "#FFEBE6",
-    text: "#DE350B",
-    border: "#FFBDAD",
-    dot: "#DE350B",
-  },
-  "Data Visualization": {
+  DB: {
     bg: "#EAE6FF",
     text: "#5243AA",
     border: "#C0B6F2",
     dot: "#5243AA",
+  },
+  Android: {
+    bg: "#FFEBE6",
+    text: "#DE350B",
+    border: "#FFBDAD",
+    dot: "#DE350B",
   },
   default: {
     bg: "#F4F5F7",

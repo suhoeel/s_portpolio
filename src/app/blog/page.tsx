@@ -9,11 +9,21 @@ export const metadata = {
   description: "소프트웨어 엔지니어링 문제 해결 과정과 기술 지식을 기록한 블로그 글 목록입니다.",
 };
 
+const CATEGORY_ORDER = ["AI", "Spring Boot", "DB", "Android"];
+
 export default async function BlogListPage() {
   const posts = await getPosts().catch(() => []);
   const allTags = posts.flatMap((p) => p.tags);
   const tagCounts = countBy(allTags);
-  const categories = ["전체", ...new Set(posts.map((p) => p.category))];
+  const uniqueCategories = [...new Set(posts.map((p) => p.category))];
+  const categories = uniqueCategories.sort((a, b) => {
+    const ia = CATEGORY_ORDER.indexOf(a);
+    const ib = CATEGORY_ORDER.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
 
   return (
     <div className="mx-auto max-w-5xl px-5 py-10 sm:py-14">

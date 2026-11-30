@@ -14,10 +14,10 @@ interface BlogFeedProps {
 }
 
 const CATEGORY_STYLES: Record<string, { bg: string; text: string; dot: string }> = {
-  "Search & RAG": { bg: "#E0EFFF", text: "#0052CC", dot: "#0052CC" },
-  "Information Retrieval": { bg: "#E3FCEF", text: "#00875A", dot: "#00875A" },
-  "Ranking Algorithm": { bg: "#FFEBE6", text: "#DE350B", dot: "#DE350B" },
-  "Data Visualization": { bg: "#EAE6FF", text: "#5243AA", dot: "#5243AA" },
+  AI: { bg: "#E0EFFF", text: "#0052CC", dot: "#0052CC" },
+  "Spring Boot": { bg: "#E3FCEF", text: "#00875A", dot: "#00875A" },
+  DB: { bg: "#EAE6FF", text: "#5243AA", dot: "#5243AA" },
+  Android: { bg: "#FFEBE6", text: "#DE350B", dot: "#DE350B" },
   default: { bg: "#F4F5F7", text: "#42526E", dot: "#42526E" },
 };
 
@@ -26,12 +26,12 @@ function getCategoryStyle(category: string) {
 }
 
 export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps) {
-  const [selectedCategory, setSelectedCategory] = useState("전체");
+  const defaultCategory = categories[0] ?? "AI";
+  const [selectedCategory, setSelectedCategory] = useState(defaultCategory);
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
 
   const filteredPosts = initialPosts.filter((post) => {
-    const matchesCategory =
-      selectedCategory === "전체" || post.category === selectedCategory;
+    const matchesCategory = post.category === selectedCategory;
     const matchesTag = !selectedTag || post.tags.includes(selectedTag);
     return matchesCategory && matchesTag;
   });
@@ -99,7 +99,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
           </p>
           <button
             onClick={() => {
-              setSelectedCategory("전체");
+              setSelectedCategory(defaultCategory);
               setSelectedTag(null);
             }}
             className="mt-3 rounded border border-[#DFE1E6] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B4D] hover:bg-[#F4F5F7]"
