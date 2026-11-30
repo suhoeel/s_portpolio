@@ -6,7 +6,19 @@ import rehypeHighlight from "rehype-highlight";
 import rehypeKatex from "rehype-katex";
 import { cn } from "@/lib/utils";
 
+function normalizeKoreanBold(markdown: string): string {
+  return markdown
+    .split(/(```[\s\S]*?```)/g)
+    .map((part, idx) =>
+      idx % 2 === 1
+        ? part
+        : part.replace(/\*\*([^\n*]+?["'`)\]}.,!?:;>])\*\*([0-9A-Za-z가-힣]+)/g, "**$1$2**")
+    )
+    .join("");
+}
+
 export function Markdown({ content, className }: { content: string; className?: string }) {
+  const normalized = normalizeKoreanBold(content);
   return (
     <div
       className={cn(
@@ -18,7 +30,7 @@ export function Markdown({ content, className }: { content: string; className?: 
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeSlug, rehypeHighlight, rehypeKatex]}
       >
-        {content}
+        {normalized}
       </ReactMarkdown>
     </div>
   );
