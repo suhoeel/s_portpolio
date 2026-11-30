@@ -51,6 +51,12 @@ const NOTION_COLORS: Record<string, { bg: string; text: string; border: string; 
     border: "#FFBDAD",
     dot: "#DE350B",
   },
+  알고리즘: {
+    bg: "#FFF0B3",
+    text: "#974F0C",
+    border: "#FFE380",
+    dot: "#FF991F",
+  },
   default: {
     bg: "#F4F5F7",
     text: "#42526E",

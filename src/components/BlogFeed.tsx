@@ -18,6 +18,7 @@ const CATEGORY_STYLES: Record<string, { bg: string; text: string; dot: string }>
   "Spring Boot": { bg: "#E3FCEF", text: "#00875A", dot: "#00875A" },
   DB: { bg: "#EAE6FF", text: "#5243AA", dot: "#5243AA" },
   Android: { bg: "#FFEBE6", text: "#DE350B", dot: "#DE350B" },
+  알고리즘: { bg: "#FFF0B3", text: "#974F0C", dot: "#FF991F" },
   default: { bg: "#F4F5F7", text: "#42526E", dot: "#42526E" },
 };
 
