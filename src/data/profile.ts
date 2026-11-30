@@ -3,28 +3,34 @@ import type { CareerExperience, Project } from "@/types";
 export const profile = {
   blogName: "suho.dev",
   name: "이수호",
-  role: "Software Engineer",
-  bio: "OS, 메모리 관리, 네트워크 프로토콜 등 컴퓨터 공학(CS)의 본질적 원리에 단단한 뿌리를 두고 있습니다. 모바일 네이티브 코어 엔진부터 대규모 분산 백엔드, 실시간 미디어 스트리밍 및 보안 통신까지 기술의 기저 원리를 깊이 파고들어 시스템의 병목을 진단하고 최적화해 온 다양한 실무 경험을 가지고 있습니다.",
-  email: "developer@example.com",
-  github: "https://github.com/",
+  role: "안드로이드 & 소프트웨어 엔지니어",
+  bio: "OS, 메모리 관리, 네트워크 프로토콜 등 컴퓨터 공학(CS)의 본질적 원리에 단단한 뿌리를 두고 있습니다. 모바일 네이티브 코어 엔진부터 대규모 분산 백엔드, 실시간 미디어 스트리밍 및 보안 통신까지 기술의 기저 원리를 깊이 파고들어 시스템의 병목을 진단하고 최적화해 온 7년 5개월 차 소프트웨어 엔지니어입니다.",
+  email: "legnaohuseel@gmail.com",
+  github: "https://github.com/suhoeel",
   linkedin: "https://www.linkedin.com/",
   skills: [
     {
       category: "Android & Mobile",
       items: [
         "Android Native (Kotlin, Java)",
-        "Coroutine",
-        "Flutter",
+        "Coroutine & Flow",
         "CMake / NDK / JNI",
+        "Clean Architecture & MVVM",
+        "BLE / GATT Protocol",
+        "React Native Bridge",
       ],
     },
     {
-      category: "Backend & Server",
-      items: ["Spring Boot", "AWS", "Supabase"],
+      category: "Backend & Cloud",
+      items: ["Spring Boot", "Java", "AWS (WebSocket, S3, CDN)", "Supabase"],
     },
     {
       category: "Database & Storage",
-      items: ["SQL", "NoSQL", "Neo4j", "Redis"],
+      items: ["PostgreSQL (pgvector)", "OracleDB", "DynamoDB", "Redis"],
+    },
+    {
+      category: "Frontend",
+      items: ["React", "JSP"],
     },
   ],
 };
@@ -138,18 +144,6 @@ export const careers: CareerExperience[] = [
       "Pdfium 및 VLC 라이브러리 코어 버퍼 단에서 미디어 데이터를 실시간 복호화 렌더링하여 디스크 저장 없이 화면 캡처 방지",
     ],
     skills: ["Android Native", "Cryptography (ARIA)", "Buffer Decryption", "Pdfium", "VLC", "E2E Encryption"],
-  },
-  {
-    company: "시큐브 (Secuve)",
-    role: "QA 자동화 & 웹 엔지니어",
-    period: "2017.09 — 2018.04",
-    description: [
-      "사내 서버 보안 솔루션 웹 콘솔(방화벽 인바운드/아웃바운드 제어 및 계정 IAM 관리) E2E 테스트 자동화 파이프라인 구축",
-      "JSP + Selenium WebDriver 기반 전 기능 버튼/입력폼 UI 자동화 테스트 프레임워크 자체 구축",
-      "테스트 실패 시 화면 자동 캡처 및 단계별 로깅 시스템을 개발하여 결함 분석 비용 대폭 절감",
-      "다양한 Linux 배포판 및 Windows Server 환경에서 Tomcat 패키징 배포 및 동작 무결성 검증 리드",
-    ],
-    skills: ["Selenium WebDriver", "JSP", "Tomcat", "Linux/Windows Server", "E2E Test Automation", "IAM Web Console"],
   },
 ];
 

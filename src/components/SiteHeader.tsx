@@ -22,11 +22,15 @@ export function SiteHeader() {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    const showWriteButton = false; // TODO: 로그인 기능 구현 후 인증 상태에 따라 노출
+
+  return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
+
+  const showWriteButton = false; // TODO: 로그인 기능 구현 후 인증 상태에 따라 노출
 
   return (
     <header
@@ -66,13 +70,15 @@ export function SiteHeader() {
             <Search className="h-3.5 w-3.5" />
             <span className="hidden md:inline">검색</span>
           </button>
-          <Link
-            href="/write"
-            className="flex items-center gap-1.5 rounded-md bg-[#172B4D] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#091E42]"
-          >
-            <PenLine className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">글쓰기</span>
-          </Link>
+          {showWriteButton && (
+            <Link
+              href="/write"
+              className="flex items-center gap-1.5 rounded-md bg-[#172B4D] px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-[#091E42]"
+            >
+              <PenLine className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">글쓰기</span>
+            </Link>
+          )}
         </div>
       </div>
     </header>
