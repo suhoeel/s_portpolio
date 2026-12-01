@@ -13,7 +13,7 @@ interface KnowledgeGraphProps {
 
 interface GraphNode {
   id: string;
-  kind: "hub" | "post";
+  kind: "hub" | "tag" | "post";
   label: string;
   category: string;
   post?: Post;
@@ -30,7 +30,7 @@ interface GraphNode {
 interface GraphEdge {
   source: string;
   target: string;
-  kind: "category" | "semantic";
+  kind: "category" | "tag" | "semantic";
   similarity?: number;
   restLength: number;
   stiffness: number;
@@ -46,12 +46,16 @@ const CATEGORY_PALETTE: Record<string, { color: string; glow: string }> = {
   default: { color: "#64748B", glow: "rgba(100, 116, 139, 0.24)" },
 };
 
+const TAG_PALETTE = { color: "#0284C7", glow: "rgba(2, 132, 199, 0.22)" };
+
 function getPalette(category: string) {
   return CATEGORY_PALETTE[category] || CATEGORY_PALETTE.default;
 }
 
-const SIMILARITY_THRESHOLD = 0.82;
+const SIMILARITY_THRESHOLD = 0.84;
 const MAX_SEMANTIC_NEIGHBORS = 2;
+const MAX_SHARED_TAGS = 14;
+const GENERIC_TAGS = new Set(["architecture", "trend", "performance"]);
 
 export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
   const router = useRouter();
@@ -66,10 +70,9 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
   selectedRef.current = selectedNodeId;
   hoveredRef.current = hoveredNodeId;
 
-  // Camera transform ref (pan & zoom)
   const cameraRef = useRef({ x: 0, y: 0, scale: 1 });
 
-  // Build graph topology from posts + 768-dim pgvector embeddings
+  // Build 3-tier graph: Category Hubs + Shared Tech Tag Entities + Posts + pgvector Semantic Links
   const { initialNodes, edges, nodeMap, neighborMap } = useMemo(() => {
     const parsed = posts.map((p) => {
       let vec: number[] = [];
@@ -88,11 +91,12 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     });
 
     const categories = [...new Set(posts.map((p) => p.category))];
+    const categoryLowerSet = new Set(categories.map((c) => c.toLowerCase()));
     const nodes: GraphNode[] = [];
     const graphEdges: GraphEdge[] = [];
 
-    // Arrange category hubs evenly in a wide ring
-    const hubRadiusLayout = 260;
+    // 1. Category Hub Nodes arranged in an outer ring
+    const hubRadiusLayout = 340;
     const hubCoords = new Map<string, { x: number; y: number }>();
     categories.forEach((cat, idx) => {
       const angle = (idx / Math.max(categories.length, 1)) * Math.PI * 2 - Math.PI / 2;
@@ -110,14 +114,49 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         y: hy,
         vx: 0,
         vy: 0,
-        radius: 17,
-        mass: 3.5,
+        radius: 18,
+        mass: 4.0,
         color: pal.color,
         glow: pal.glow,
       });
     });
 
-    // Compute semantic neighbors
+    // 2. Select top shared non-category tech tags (>= 2 posts) as intermediate Knowledge Graph entity nodes
+    const tagCounts = new Map<string, number>();
+    for (const p of posts) {
+      for (const t of p.tags) {
+        const lower = t.toLowerCase();
+        if (!categoryLowerSet.has(lower) && !GENERIC_TAGS.has(lower)) {
+          tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+        }
+      }
+    }
+    const sharedTags = [...tagCounts.entries()]
+      .filter(([, count]) => count >= 2)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, MAX_SHARED_TAGS);
+
+    const selectedTagSet = new Set(sharedTags.map(([tag]) => tag));
+    const tagRadiusLayout = 145;
+    sharedTags.forEach(([tag, count], idx) => {
+      const angle = (idx / Math.max(sharedTags.length, 1)) * Math.PI * 2;
+      nodes.push({
+        id: `tag-${tag}`,
+        kind: "tag",
+        label: `#${tag}`,
+        category: tag,
+        x: Math.cos(angle) * tagRadiusLayout,
+        y: Math.sin(angle) * tagRadiusLayout,
+        vx: 0,
+        vy: 0,
+        radius: 9.5 + Math.min(count, 8) * 0.45,
+        mass: 2.0,
+        color: TAG_PALETTE.color,
+        glow: TAG_PALETTE.glow,
+      });
+    });
+
+    // 3. Compute high-similarity pgvector semantic pairs
     const n = parsed.length;
     const semNeighbors: { j: number; sim: number }[][] = Array.from({ length: n }, () => []);
     for (let i = 0; i < n; i++) {
@@ -133,7 +172,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
 
     const seenPairs = new Set<string>();
     const semanticPairs: { i: number; j: number; sim: number }[] = [];
-    const degree = new Array<number>(n).fill(1); // 1 for category spoke
+    const degree = new Array<number>(n).fill(1);
 
     for (let i = 0; i < n; i++) {
       for (const nb of semNeighbors[i].slice(0, MAX_SEMANTIC_NEIGHBORS)) {
@@ -149,7 +188,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       }
     }
 
-    // Place post nodes radially around their category hub
+    // 4. Create Post nodes & connect to Category Hub + top shared Tech Tags
     const catCounters = new Map<string, number>();
     const catTotals = new Map<string, number>();
     for (const p of posts) {
@@ -163,11 +202,14 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       const total = catTotals.get(post.category) ?? 1;
 
       const baseAngle = Math.atan2(hub.y, hub.x);
-      const spreadAngle = baseAngle + ((countIdx - (total - 1) / 2) * 0.65);
-      const dist = 140 + (countIdx % 2) * 45;
+      const spreadAngle = baseAngle + (countIdx - (total - 1) / 2) * 0.42;
+      const dist = 130 + (countIdx % 3) * 42;
       const pal = getPalette(post.category);
 
       const postId = `post-${post.id}`;
+
+      const linkedTags = post.tags.filter((t) => selectedTagSet.has(t));
+
       nodes.push({
         id: postId,
         kind: "post",
@@ -178,7 +220,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         y: hub.y + Math.sin(spreadAngle) * dist,
         vx: 0,
         vy: 0,
-        radius: 6.5 + Math.min(degree[idx], 4) * 1.4,
+        radius: 6.5 + Math.min(degree[idx] + linkedTags.length, 5) * 1.1,
         mass: 1,
         color: pal.color,
         glow: pal.glow,
@@ -189,8 +231,18 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         target: postId,
         kind: "category",
         restLength: 135,
-        stiffness: 0.036,
+        stiffness: 0.032,
       });
+
+      for (const tag of linkedTags) {
+        graphEdges.push({
+          source: postId,
+          target: `tag-${tag}`,
+          kind: "tag",
+          restLength: 185,
+          stiffness: 0.012,
+        });
+      }
     });
 
     for (const { i, j, sim } of semanticPairs) {
@@ -199,8 +251,8 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         target: `post-${parsed[j].post.id}`,
         kind: "semantic",
         similarity: sim,
-        restLength: 190,
-        stiffness: 0.014,
+        restLength: 195,
+        stiffness: 0.011,
       });
     }
 
@@ -232,7 +284,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     nodeMapRef.current = m;
   }, [initialNodes]);
 
-  // Interaction refs (single-pointer drag/pan + multi-touch pinch-to-zoom)
   const dragRef = useRef<{
     type: "node" | "pan" | null;
     nodeId?: string;
@@ -276,7 +327,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     const container = containerRef.current;
     const w = container?.clientWidth ?? 1200;
     const h = container?.clientHeight ?? 700;
-    const fitScale = Math.min(1.05, Math.max(0.55, Math.min(w, h) / 860));
+    const fitScale = Math.min(0.95, Math.max(0.42, Math.min(w, h) / 1080));
     cameraRef.current = { x: 0, y: 0, scale: fitScale };
   }, []);
 
@@ -292,17 +343,14 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       const n = list.length;
       time += 0.016;
 
-      // 1. Repulsion between all nodes + subtle organic breathing force
       for (let i = 0; i < n; i++) {
         const a = list[i];
-        // Gentle center gravity
-        a.vx += -a.x * 0.00055;
-        a.vy += -a.y * 0.00055;
+        a.vx += -a.x * 0.00045;
+        a.vy += -a.y * 0.00045;
 
-        // Subtle ambient drift so connected clusters gently float ("찰랑찰랑")
         const phase = i * 1.7;
-        a.vx += Math.sin(time * 0.9 + phase) * 0.012;
-        a.vy += Math.cos(time * 0.8 + phase) * 0.012;
+        a.vx += Math.sin(time * 0.85 + phase) * 0.011;
+        a.vy += Math.cos(time * 0.75 + phase) * 0.011;
 
         for (let j = i + 1; j < n; j++) {
           const b = list[j];
@@ -315,7 +363,12 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
             distSq = 4;
           }
           const dist = Math.sqrt(distSq);
-          const repulsionStrength = a.kind === "hub" && b.kind === "hub" ? 3600 : 1250;
+          const repulsionStrength =
+            a.kind === "hub" && b.kind === "hub"
+              ? 5200
+              : a.kind === "tag" && b.kind === "tag"
+              ? 2400
+              : 1550;
           const force = repulsionStrength / distSq;
           const fx = (dx / dist) * force;
           const fy = (dy / dist) * force;
@@ -327,7 +380,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         }
       }
 
-      // 2. Elastic spring forces along edges
       for (const edge of edges) {
         const a = map.get(edge.source);
         const b = map.get(edge.target);
@@ -347,7 +399,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         b.vy -= fy / b.mass;
       }
 
-      // 3. Integrate velocities with smooth spring damping
       const draggedId = dragRef.current.type === "node" ? dragRef.current.nodeId : null;
       for (const node of list) {
         if (node.id === draggedId) {
@@ -382,7 +433,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           ctx.clearRect(0, 0, width, height);
 
-          // Subtle dot grid background
           const cam = cameraRef.current;
           const cx = width / 2 + cam.x;
           const cy = height / 2 + cam.y;
@@ -412,7 +462,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
           const activeNeighbors = activeId ? neighborMap.get(activeId) : null;
           const map = nodeMapRef.current;
 
-          // Draw edges (category spokes + semantic cross-links)
+          // Draw edges
           for (const edge of edges) {
             const a = map.get(edge.source);
             const b = map.get(edge.target);
@@ -426,7 +476,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
             ctx.beginPath();
 
             if (edge.kind === "semantic") {
-              // Gentle curved arc for semantic links
               const mx = (a.x + b.x) / 2;
               const my = (a.y + b.y) / 2;
               const dx = b.x - a.x;
@@ -437,11 +486,11 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
               ctx.quadraticCurveTo(curveX, curveY, b.x, b.y);
               ctx.setLineDash(isConnected ? [] : [4, 4]);
               ctx.strokeStyle = isConnected ? "#2563EB" : "#CBD5E1";
-              ctx.lineWidth = isConnected ? 2 : 1.1;
-              ctx.globalAlpha = dimmed ? 0.18 : isConnected ? 0.95 : 0.65;
+              ctx.lineWidth = isConnected ? 2 : 1.0;
+              ctx.globalAlpha = dimmed ? 0.14 : isConnected ? 0.95 : 0.55;
               ctx.stroke();
 
-              // Show similarity % ONLY when a node is clicked/selected
+              // Show similarity % ONLY when clicked/selected
               if (
                 selectedRef.current !== null &&
                 (edge.source === selectedRef.current || edge.target === selectedRef.current) &&
@@ -471,21 +520,30 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
                 ctx.textBaseline = "middle";
                 ctx.fillText(label, lx, ly + 0.5);
               }
+            } else if (edge.kind === "tag") {
+              // Tech entity bridge edge
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.strokeStyle = isConnected ? "#0284C7" : "#BAE6FD";
+              ctx.lineWidth = isConnected ? 1.8 : 0.9;
+              ctx.globalAlpha = dimmed ? 0.12 : isConnected ? 0.9 : 0.6;
+              ctx.stroke();
             } else {
-              // Long organic spoke from category hub to post
+              // Category spoke edge
               ctx.moveTo(a.x, a.y);
               ctx.lineTo(b.x, b.y);
               ctx.strokeStyle = isConnected ? a.color : "#CBD5E1";
-              ctx.lineWidth = isConnected ? 1.8 : 1.1;
-              ctx.globalAlpha = dimmed ? 0.16 : isConnected ? 0.85 : 0.55;
+              ctx.lineWidth = isConnected ? 1.8 : 1.05;
+              ctx.globalAlpha = dimmed ? 0.14 : isConnected ? 0.85 : 0.5;
               ctx.stroke();
             }
             ctx.restore();
           }
 
-          // Draw nodes (posts first, hubs on top)
-          const sortedNodes = [...nodesRef.current].sort((a, b) =>
-            a.kind === b.kind ? 0 : a.kind === "post" ? -1 : 1
+          // Draw nodes (posts -> tags -> hubs)
+          const kindOrder = { post: 0, tag: 1, hub: 2 };
+          const sortedNodes = [...nodesRef.current].sort(
+            (a, b) => kindOrder[a.kind] - kindOrder[b.kind]
           );
 
           for (const node of sortedNodes) {
@@ -494,36 +552,58 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
             const dimmed = activeId !== null && !isActive && !isNeighbor;
 
             ctx.save();
-            ctx.globalAlpha = dimmed ? 0.24 : 1;
+            ctx.globalAlpha = dimmed ? 0.22 : 1;
 
-            // Halo glow when active or hub
-            if (isActive || node.kind === "hub") {
+            if (isActive || node.kind === "hub" || node.kind === "tag") {
               ctx.beginPath();
-              ctx.arc(node.x, node.y, node.radius + (isActive ? 9 : 6), 0, Math.PI * 2);
+              ctx.arc(node.x, node.y, node.radius + (isActive ? 9 : 5), 0, Math.PI * 2);
               ctx.fillStyle = node.glow;
               ctx.fill();
             }
 
-            // Circle body
-            ctx.beginPath();
-            ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-            ctx.fillStyle = node.kind === "hub" ? node.color : isActive ? node.color : "#FFFFFF";
-            ctx.fill();
-            ctx.lineWidth = node.kind === "hub" ? 2.5 : isActive ? 2.5 : 2;
-            ctx.strokeStyle = node.kind === "hub" ? "#FFFFFF" : node.color;
-            ctx.stroke();
+            if (node.kind === "tag") {
+              // Distinct diamond/ring style for shared Tech Tag entity nodes
+              ctx.beginPath();
+              ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+              ctx.fillStyle = isActive ? node.color : "#F0F9FF";
+              ctx.fill();
+              ctx.lineWidth = isActive ? 2.5 : 1.8;
+              ctx.strokeStyle = node.color;
+              ctx.stroke();
 
-            // Label
-            if (node.kind === "hub") {
+              ctx.font = isActive
+                ? "700 11px Pretendard, system-ui, sans-serif"
+                : "600 10.5px Pretendard, system-ui, sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "top";
+              ctx.fillStyle = isActive ? "#0369A1" : "#0284C7";
+              ctx.fillText(node.label, node.x, node.y + node.radius + 5);
+            } else if (node.kind === "hub") {
+              ctx.beginPath();
+              ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+              ctx.fillStyle = node.color;
+              ctx.fill();
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = "#FFFFFF";
+              ctx.stroke();
+
               ctx.font = "700 12px Pretendard, system-ui, sans-serif";
               ctx.textAlign = "center";
               ctx.textBaseline = "top";
               ctx.fillStyle = "#0F172A";
               ctx.fillText(node.label, node.x, node.y + node.radius + 6);
             } else {
-              const showFull = isActive || isNeighbor || cam.scale >= 0.72;
-              if (showFull) {
-                const maxLen = isActive ? 34 : 20;
+              ctx.beginPath();
+              ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+              ctx.fillStyle = isActive ? node.color : "#FFFFFF";
+              ctx.fill();
+              ctx.lineWidth = isActive ? 2.5 : 2;
+              ctx.strokeStyle = node.color;
+              ctx.stroke();
+
+              const showLabel = isActive || isNeighbor || cam.scale >= 0.78;
+              if (showLabel) {
+                const maxLen = isActive ? 34 : 18;
                 const text =
                   node.label.length > maxLen ? `${node.label.slice(0, maxLen)}…` : node.label;
                 ctx.font = isActive
@@ -612,7 +692,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       activePointersRef.current.set(e.pointerId, { x: sx, y: sy });
     }
 
-    // Two-finger pinch-to-zoom + pan
     if (activePointersRef.current.size === 2 && pinchRef.current) {
       const pts = [...activePointersRef.current.values()];
       const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
@@ -621,7 +700,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
 
       const cam = cameraRef.current;
       const ratio = newDist / pinchRef.current.dist;
-      const nextScale = Math.min(2.4, Math.max(0.35, cam.scale * ratio));
+      const nextScale = Math.min(2.4, Math.max(0.3, cam.scale * ratio));
       const scaleRatio = nextScale / cam.scale;
 
       cam.x = newMidX - (pinchRef.current.midX - cam.x) * scaleRatio;
@@ -669,7 +748,6 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
       pinchRef.current = null;
     }
 
-    // If one finger remains after pinching, switch smoothly to pan without jumping
     if (activePointersRef.current.size === 1) {
       const remaining = [...activePointersRef.current.values()][0];
       const rect = e.currentTarget.getBoundingClientRect();
@@ -717,7 +795,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
     const sy = e.clientY - rect.top - rect.height / 2;
     const cam = cameraRef.current;
     const factor = e.deltaY < 0 ? 1.1 : 0.9;
-    const nextScale = Math.min(2.4, Math.max(0.35, cam.scale * factor));
+    const nextScale = Math.min(2.4, Math.max(0.3, cam.scale * factor));
     const ratio = nextScale / cam.scale;
     cam.x = sx - (sx - cam.x) * ratio;
     cam.y = sy - (sy - cam.y) * ratio;
@@ -756,7 +834,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
         </button>
         <button
           onClick={() => {
-            cameraRef.current.scale = Math.max(0.35, cameraRef.current.scale * 0.85);
+            cameraRef.current.scale = Math.max(0.3, cameraRef.current.scale * 0.85);
           }}
           className="border-t border-[#E2E8F0] p-2 text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
           title="축소"
@@ -779,7 +857,7 @@ export function KnowledgeGraph({ posts }: KnowledgeGraphProps) {
             className="h-2.5 w-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: getPalette(selectedPost.category).color }}
           />
-          <span className="max-w-[260px] truncate text-xs font-semibold text-[#0F172A] sm:max-w-sm">
+          <span className="max-w-[240px] truncate text-xs font-semibold text-[#0F172A] sm:max-w-sm">
             {selectedPost.title}
           </span>
           <Link

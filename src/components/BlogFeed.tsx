@@ -36,82 +36,78 @@ interface SavedFeedState {
   restore?: boolean;
 }
 
-export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps) {
+export function BlogFeed({ initialPosts, categories }: BlogFeedProps) {
   const defaultCategory = categories[0] ?? "AI";
   const [selectedCategory, setSelectedCategory] = useState(defaultCategory);
-  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const pendingScrollY = useRef<number | null>(null);
-  const initialized = useRef(false);
 
-  // Restore saved category, tag, and scroll position when returning from a post
+  // Restore category & scroll position on mount (StrictMode-safe)
   useEffect(() => {
     try {
-      const raw = sessionStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as SavedFeedState;
-        if (saved.restore) {
-          if (saved.category && categories.includes(saved.category)) {
-            setSelectedCategory(saved.category);
-          }
-          if (saved.tag !== undefined) {
-            setSelectedTag(saved.tag);
-          }
-          if (typeof saved.scrollY === "number" && saved.scrollY > 0) {
-            pendingScrollY.current = saved.scrollY;
-          }
-          sessionStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify({ ...saved, restore: false })
-          );
-          initialized.current = true;
-          return;
-        }
-      }
-
       const params = new URLSearchParams(window.location.search);
       const urlCat = params.get("category");
-      const urlTag = params.get("tag");
-      if (urlCat && categories.includes(urlCat)) {
-        setSelectedCategory(urlCat);
+      const raw = sessionStorage.getItem(STORAGE_KEY);
+      const saved = raw ? (JSON.parse(raw) as SavedFeedState) : null;
+
+      const targetCategory =
+        saved?.restore && saved.category && categories.includes(saved.category)
+          ? saved.category
+          : urlCat && categories.includes(urlCat)
+          ? urlCat
+          : null;
+
+      if (targetCategory) {
+        setSelectedCategory(targetCategory);
+        const qs = new URLSearchParams({ category: targetCategory }).toString();
+        window.history.replaceState(null, "", `${window.location.pathname}?${qs}`);
       }
-      if (urlTag) {
-        setSelectedTag(urlTag);
+
+      if (saved?.restore && typeof saved.scrollY === "number" && saved.scrollY > 0) {
+        pendingScrollY.current = saved.scrollY;
       }
     } catch {
       // Ignore storage errors
-    } finally {
-      initialized.current = true;
     }
   }, [categories]);
 
-  // Keep URL query params synced without triggering server re-render
-  useEffect(() => {
-    if (!initialized.current) return;
-    const params = new URLSearchParams();
-    if (selectedCategory) params.set("category", selectedCategory);
-    if (selectedTag) params.set("tag", selectedTag);
-    const qs = params.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", nextUrl);
-  }, [selectedCategory, selectedTag]);
-
-  // Apply restored scroll position after filtered posts render
+  // Apply restored scroll position after filtered posts for selectedCategory render
   useEffect(() => {
     if (pendingScrollY.current === null) return;
     const targetY = pendingScrollY.current;
-    pendingScrollY.current = null;
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: targetY, behavior: "instant" });
-    });
-  }, [selectedCategory, selectedTag]);
+
+    const timer = window.setTimeout(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: "instant" });
+        pendingScrollY.current = null;
+        try {
+          const raw = sessionStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const saved = JSON.parse(raw) as SavedFeedState;
+            sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, restore: false }));
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      });
+    }, 30);
+
+    return () => window.clearTimeout(timer);
+  }, [selectedCategory]);
+
+  const handleSelectCategory = (cat: string) => {
+    setSelectedCategory(cat);
+    const qs = new URLSearchParams({ category: cat }).toString();
+    window.history.replaceState(null, "", `${window.location.pathname}?${qs}`);
+  };
 
   const saveFeedState = () => {
     try {
+      const qs = new URLSearchParams({ category: selectedCategory }).toString();
+      window.history.replaceState(null, "", `${window.location.pathname}?${qs}`);
       sessionStorage.setItem(
         STORAGE_KEY,
         JSON.stringify({
           category: selectedCategory,
-          tag: selectedTag,
           scrollY: window.scrollY,
           restore: true,
         })
@@ -121,11 +117,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
     }
   };
 
-  const filteredPosts = initialPosts.filter((post) => {
-    const matchesCategory = post.category === selectedCategory;
-    const matchesTag = !selectedTag || post.tags.includes(selectedTag);
-    return matchesCategory && matchesTag;
-  });
+  const filteredPosts = initialPosts.filter((post) => post.category === selectedCategory);
 
   return (
     <div>
@@ -136,12 +128,9 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
           {categories.map((cat) => (
             <button
               key={cat}
-              onClick={() => {
-                setSelectedCategory(cat);
-                setSelectedTag(null);
-              }}
+              onClick={() => handleSelectCategory(cat)}
               className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                selectedCategory === cat && !selectedTag
+                selectedCategory === cat
                   ? "bg-[#172B4D] text-white"
                   : "bg-[#FAFBFC] text-[#5E6C84] border border-[#EBECF0] hover:bg-[#F4F5F7] hover:text-[#172B4D]"
               }`}
@@ -159,10 +148,7 @@ export function BlogFeed({ initialPosts, categories, tagCounts }: BlogFeedProps)
             조건에 맞는 포스트가 없습니다.
           </p>
           <button
-            onClick={() => {
-              setSelectedCategory(defaultCategory);
-              setSelectedTag(null);
-            }}
+            onClick={() => handleSelectCategory(defaultCategory)}
             className="mt-3 rounded border border-[#DFE1E6] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B4D] hover:bg-[#F4F5F7]"
           >
             필터 초기화

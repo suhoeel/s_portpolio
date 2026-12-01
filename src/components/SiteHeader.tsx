@@ -35,6 +35,17 @@ export function SiteHeader() {
 
   const showWriteButton = false; // TODO: 로그인 기능 구현 후 인증 상태에 따라 노출
 
+  const handleNavClick = (href: string) => {
+    setMobileOpen(false);
+    if (href === "/blog") {
+      try {
+        sessionStorage.removeItem("blog_feed_state");
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  };
+
   return (
     <header
       className={cn(
@@ -55,6 +66,7 @@ export function SiteHeader() {
               <Link
                 key={l.href}
                 href={l.href}
+                onClick={() => handleNavClick(l.href)}
                 className={cn(
                   "rounded-md px-2.5 py-1 text-sm font-medium transition-colors",
                   isActive(l.href)
@@ -109,7 +121,7 @@ export function SiteHeader() {
               <Link
                 key={l.href}
                 href={l.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={() => handleNavClick(l.href)}
                 className={cn(
                   "rounded-md px-3 py-2 text-sm font-medium transition-colors",
                   isActive(l.href)
