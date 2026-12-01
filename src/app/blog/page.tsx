@@ -9,7 +9,7 @@ export const metadata = {
   description: "소프트웨어 엔지니어링 문제 해결 과정과 기술 지식을 기록한 블로그 글 목록입니다.",
 };
 
-const CATEGORY_ORDER = ["AI", "Spring Boot", "DB", "Android", "알고리즘", "기타"];
+const CATEGORY_ORDER = ["AI", "Spring Boot", "DB", "Android", "알고리즘", "DevOps", "기타"];
 
 export default async function BlogListPage() {
   const posts = await getPosts().catch(() => []);

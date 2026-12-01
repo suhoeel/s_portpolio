@@ -42,6 +42,7 @@ const CATEGORY_PALETTE: Record<string, { color: string; glow: string }> = {
   DB: { color: "#7C3AED", glow: "rgba(124, 58, 237, 0.28)" },
   Android: { color: "#EA580C", glow: "rgba(234, 88, 12, 0.28)" },
   알고리즘: { color: "#D97706", glow: "rgba(217, 119, 6, 0.28)" },
+  DevOps: { color: "#0891B2", glow: "rgba(8, 145, 178, 0.28)" },
   기타: { color: "#475569", glow: "rgba(71, 85, 105, 0.24)" },
   default: { color: "#64748B", glow: "rgba(100, 116, 139, 0.24)" },
 };
