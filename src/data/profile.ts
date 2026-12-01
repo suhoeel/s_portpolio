@@ -15,18 +15,17 @@ export const profile = {
         "Android Native (Kotlin, Java)",
         "Coroutine & Flow",
         "CMake / NDK / JNI",
-        "Clean Architecture & MVVM",
         "BLE / GATT Protocol",
         "React Native Bridge",
       ],
     },
     {
       category: "Backend & Cloud",
-      items: ["Spring Boot", "Java", "AWS (WebSocket, S3, CDN)", "Supabase"],
+      items: ["Spring Boot (Kotlin, Java)", "AWS", "Supabase"],
     },
     {
       category: "Database & Storage",
-      items: ["PostgreSQL (pgvector)", "OracleDB", "DynamoDB", "Redis"],
+      items: ["MySQL", "PostgreSQL (pgvector)", "OracleDB", "Neo4j", "DynamoDB", "Redis"],
     },
     {
       category: "Frontend",
